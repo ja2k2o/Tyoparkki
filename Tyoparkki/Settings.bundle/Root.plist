@@ -44,6 +44,28 @@
 			<key>KeyboardType</key>
 			<string>Alphabet</string>
 		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+			<key>Title</key>
+			<string>Shared hall K1/K2</string>
+			<key>FooterText</key>
+			<string>Optional. A plate registered to the other company renting spaces in K1/K2. With it, K1/K2 shows how many spaces are actually free for you, taking the overbooking into account. Use only a plate whose owner has agreed to this.</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSTextFieldSpecifier</string>
+			<key>Title</key>
+			<string>Other company's plate</string>
+			<key>Key</key>
+			<string>otherPlateText</string>
+			<key>AutocapitalizationType</key>
+			<string>AllCharacters</string>
+			<key>AutocorrectionType</key>
+			<string>No</string>
+			<key>KeyboardType</key>
+			<string>Alphabet</string>
+		</dict>
 	</array>
 </dict>
 </plist>

@@ -2,3 +2,6 @@
 "Register plate" = "Rekisterinumero";
 "Country code" = "Maatunnus";
 "Enter the plate as shown on the car, for example ABC-123. Changes take effect the next time you open Työparkki or ask Siri." = "Syötä rekisterinumero kuten se on autossa, esimerkiksi ABC-123. Muutokset tulevat voimaan, kun avaat Työparkin tai kysyt Siriltä seuraavan kerran.";
+"Shared hall K1/K2" = "Jaettu halli K1/K2";
+"Other company's plate" = "Toisen yrityksen rekisterinumero";
+"Optional. A plate registered to the other company renting spaces in K1/K2. With it, K1/K2 shows how many spaces are actually free for you, taking the overbooking into account. Use only a plate whose owner has agreed to this." = "Valinnainen. Toiselle K1/K2-paikkoja vuokraavalle yritykselle rekisteröity rekisterinumero. Sen avulla K1/K2 näyttää, montako paikkaa sinulle on oikeasti vapaana, ylivarauksen huomioiden. Käytä vain numeroa, jonka omistaja on antanut siihen luvan.";

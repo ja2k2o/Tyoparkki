@@ -51,9 +51,40 @@ enum ParkingService {
     }
 
     static func fetch() async throws -> ParkingSnapshot {
-        guard !ParkingConfig.plateText.isEmpty else { throw ParkingError.noPlate }
+        let plate = ParkingConfig.plateText
+        let country = ParkingConfig.plateCountry
+        guard !plate.isEmpty else { throw ParkingError.noPlate }
 
-        var request = URLRequest(url: ParkingConfig.dataURL,
+        /// Both requests run in parallel. The other company's numbers are optional:
+        /// if the plate isn't set or the request fails, shared halls show company's
+        /// own figure.
+        async let ownGroups = groups(plate: plate, country: country)
+        async let otherGroups = optionalOtherCompanyGroups(country: country)
+        let own = try await ownGroups
+        let other = await otherGroups
+
+        let areas = ParkingConfig.areas.map { area -> AreaStatus in
+            let ownStatus = status(for: area, in: own)
+            guard let hall = area.sharedHall,
+                  let ownFree = ownStatus.free,
+                  let other,
+                  let otherFree = status(for: area, in: other).free
+            else { return ownStatus }
+            return AreaStatus(id: area.id, title: area.title,
+                              free: hall.usableFree(ownFree: ownFree, otherFree: otherFree))
+        }
+        guard areas.contains(where: { $0.free != nil }) else { throw ParkingError.noMatchingAreas }
+        return ParkingSnapshot(areas: areas, fetchedAt: .now)
+    }
+
+    private static func optionalOtherCompanyGroups(country: String) async -> [SpacesResponse.SpaceGroup]? {
+        let plate = PlateSettings.otherPlate
+        guard !plate.isEmpty else { return nil }
+        return try? await groups(plate: plate, country: country)
+    }
+
+    private static func groups(plate: String, country: String) async throws -> [SpacesResponse.SpaceGroup] {
+        var request = URLRequest(url: ParkingConfig.dataURL(plate: plate, country: country),
                                  cachePolicy: .reloadIgnoringLocalCacheData,
                                  timeoutInterval: 15)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -62,11 +93,7 @@ enum ParkingService {
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw ParkingError.badResponse(http.statusCode)
         }
-
-        let decoded = try JSONDecoder().decode(SpacesResponse.self, from: data)
-        let areas = ParkingConfig.areas.map { status(for: $0, in: decoded.spaces) }
-        guard areas.contains(where: { $0.free != nil }) else { throw ParkingError.noMatchingAreas }
-        return ParkingSnapshot(areas: areas, fetchedAt: .now)
+        return try JSONDecoder().decode(SpacesResponse.self, from: data).spaces
     }
 
     /// Sums the free spaces of every group that contains one of the area's halls.

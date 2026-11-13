@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: - Configuration
 
 enum ParkingConfig {
-    // The plate comes from Settings → Apps → Työparkki (see PlateSettings).
+    /// The plate comes from Settings → Apps → Työparkki (see PlateSettings).
     static var plateText: String { PlateSettings.plate }
     static var plateCountry: String { PlateSettings.country }
 
@@ -15,11 +15,13 @@ enum ParkingConfig {
     }
 
     /// The JSON endpoint the status page loads its numbers from.
-    static var dataURL: URL {
+    /// The numbers are per company: they show how much of the quota of the
+    /// company the plate belongs to is unused.
+    static func dataURL(plate: String, country: String) -> URL {
         var components = URLComponents(string: "https://parkkimaksu.fi/api/parkkimaksu/spaces")!
         components.queryItems = [
-            URLQueryItem(name: "plateText", value: plateText),
-            URLQueryItem(name: "plateCountry", value: plateCountry),
+            URLQueryItem(name: "plateText", value: plate),
+            URLQueryItem(name: "plateCountry", value: country),
         ]
         return components.url!
     }
@@ -28,7 +30,9 @@ enum ParkingConfig {
     /// response that has a hall whose name contains one of `hallNames` as a word
     /// (case-insensitive), e.g. "Hiekkaparkki" matches "Hiekkaparkki Keilaniemi".
     static let areas: [ParkingArea] = [
-        ParkingArea(id: "k1k2", title: "K1/K2", spokenTitle: "K1 and K2", hallNames: ["K1", "K2"]),
+        ParkingArea(id: "k1k2", title: "K1/K2", spokenTitle: "K1 and K2", hallNames: ["K1", "K2"],
+                    /// 100 physical spaces; my company rents 50 and another company 70.
+                    sharedHall: SharedHall(capacity: 100, ownQuota: 50, otherQuota: 70)),
         ParkingArea(id: "hiekka", title: "Hiekkaparkki", spokenTitle: "Hiekkaparkki", hallNames: ["Hiekkaparkki"]),
     ]
 
@@ -46,6 +50,27 @@ struct ParkingArea: Sendable {
     /// Used when Siri reads the result aloud ("K1 and K2" / "K1 ja K2").
     let spokenTitle: LocalizedStringResource
     let hallNames: [String]
+    /// Set when the hall is shared with another company and overbooked.
+    var sharedHall: SharedHall? = nil
+}
+
+/// A hall where two companies' quotas add up to more than the physical spaces.
+///
+/// The API only tells how much of one company's quota is unused. With both
+/// companies' numbers (own free f1, other free f2):
+///   physically free = capacity − (ownQuota − f1) − (otherQuota − f2)
+///   usable for you  = min(f1, physically free), never below 0
+struct SharedHall: Sendable {
+    let capacity: Int
+    let ownQuota: Int
+    let otherQuota: Int
+
+    func usableFree(ownFree: Int, otherFree: Int) -> Int {
+        let ownUsed = max(0, ownQuota - ownFree)
+        let otherUsed = max(0, otherQuota - otherFree)
+        let physicallyFree = capacity - ownUsed - otherUsed
+        return max(0, min(ownFree, physicallyFree))
+    }
 }
 
 struct AreaStatus: Codable, Hashable, Identifiable, Sendable {
