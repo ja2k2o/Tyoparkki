@@ -5,6 +5,10 @@ struct ContentView: View {
     @State private var snapshot: ParkingSnapshot? = SnapshotCache.load()
     @State private var errorMessage: String?
     @State private var isLoading = false
+    @State private var history: LoadedHistory?
+    @State private var historyFailed = false
+    @State private var loadingHistoryRange: HistoryRange?
+    @AppStorage("historyRange") private var historyRange: HistoryRange = .day
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -30,6 +34,36 @@ struct ContentView: View {
                             .foregroundStyle(.orange)
                     }
                 }
+
+                Section {
+                    VStack(spacing: 12) {
+                        Picker("Range", selection: $historyRange) {
+                            ForEach(HistoryRange.allCases) { range in
+                                Text(range.title).tag(range)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+
+                        Group {
+                            if let history, history.range == historyRange {
+                                HistoryChart(history: history)
+                            } else if historyFailed {
+                                ContentUnavailableView("Trend unavailable",
+                                                       systemImage: "chart.line.downtrend.xyaxis")
+                            } else {
+                                ProgressView()
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 240)
+                    }
+                    .padding(.vertical, 4)
+                } header: {
+                    Text("Trend")
+                } footer: {
+                    Text("Statistics: starchord.com")
+                }
+                .task(id: historyRange) { await loadHistory() }
 
                 Section {
                     Link(destination: ParkingConfig.pageURL) {
@@ -65,6 +99,9 @@ struct ContentView: View {
         isLoading = true
         defer { isLoading = false }
 
+        // Runs alongside the main fetch; does nothing if the trend is recent enough.
+        async let historyDone: Void = loadHistory()
+
         // The plate may have been changed in the Settings app while we were away.
         let plateChanged = PlateSettings.syncFromSettingsApp()
         if plateChanged {
@@ -83,6 +120,33 @@ struct ContentView: View {
         } catch {
             errorMessage = error.localizedDescription
             if plateChanged { WidgetCenter.shared.reloadAllTimelines() }
+        }
+        await historyDone
+    }
+
+    /// Loads the trend from starchord.com when the range has changed or the
+    /// loaded data is more than 5 minutes old. A failure here never affects
+    /// the live numbers above.
+    private func loadHistory() async {
+        let range = historyRange
+        if let history, history.range == range,
+           Date.now.timeIntervalSince(history.loadedAt) < HistoryConfig.minimumReloadInterval {
+            return
+        }
+        guard loadingHistoryRange != range else { return }
+        loadingHistoryRange = range
+        defer { if loadingHistoryRange == range { loadingHistoryRange = nil } }
+        if history?.range != range { historyFailed = false }
+
+        do {
+            let loaded = try await HistoryService.fetch(range)
+            guard loaded.range == historyRange else { return }  // range changed meanwhile
+            history = loaded
+            historyFailed = false
+        } catch let error as URLError where error.code == .cancelled {
+        } catch is CancellationError {
+        } catch {
+            if history?.range != range { historyFailed = true }
         }
     }
 }
